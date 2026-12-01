@@ -47,9 +47,9 @@ class Dialog(Screen):
 		<widget name="description" position="10,e-30" size="580,25" font="Regular;18" foregroundColor="grey" transparent="1" />
 	</screen>"""
 
-	IDX_ICON = 0  # Row tuple layout used by the "list" source and its skin templates, see buildRows().
+	IDX_ENTRY = 0  # Row tuple layout used by the "list" source and its skin templates, see buildRows(). Entry must be first, a row with None at index 0 is not selectable.
 	IDX_TEXT = 1
-	IDX_ENTRY = 2
+	IDX_ICON = 2
 
 	TYPE_NOICON = 0
 	TYPE_YESNO = 1
@@ -162,7 +162,7 @@ class Dialog(Screen):
 				icon = resolveKeyIcon(self.buttonList[index]) if self.buttonList else None
 			else:
 				icon = entry[2] if len(entry) > 2 and not isinstance(entry[2], str) else None
-			rows.append((icon, entry[0], entry))
+			rows.append((entry, entry[0], icon))
 		return rows
 
 	def listTemplate(self):  # Choice entries always use the icon column (button key icon), plain entries only if they carry a pixmap themselves.
@@ -386,10 +386,12 @@ class Dialog(Screen):
 		iconPos = self["icon"].instance.position() if hasIcon else ePoint(0, 0)
 		textPos = self["text"].instance.position()
 		listInstance = self.getListInstance()
+		margin = iconPos.x() if hasIcon else textPos.x()  # Icon and text both sit at (margin, margin) in the skin, whichever is present gives the margin.
+		gap = (textPos.x() - (iconPos.x() + iconSize.width())) if hasIcon else 0  # Icon/text gap, as laid out by the skin.
 		self.skinGeometry = {
 			"iconSize": iconSize,
-			"margin": iconPos.x() if hasIcon else textPos.x(),  # Icon and text both sit at (margin, margin) in the skin, whichever is present gives the margin.
-			"gap": (textPos.x() - (iconPos.x() + iconSize.width())) if hasIcon else 0,  # Icon/text gap, as laid out by the skin.
+			"margin": margin,
+			"gap": gap if gap > 0 else margin,  # Text overlaps the icon in the skin, use the margin as gap.
 			"itemHeight": listInstance.getItemHeight() if listInstance else 0,  # The list's item height, as set by the skin template.
 			"descriptionHeight": self["description"].instance.size().height()
 		}
