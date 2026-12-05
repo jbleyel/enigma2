@@ -18,6 +18,7 @@
 		<item level="1" text="AAC downmix" description="Select whether multichannel audio tracks should be downmixed to stereo." requires="CanDownmixAAC" indent="1">config.av.downmix_aac</item>
 		<item level="1" text="AAC plus downmix" description="Select whether multichannel audio tracks should be downmixed to stereo." requires="CanDownmixAACPlus" indent="1">config.av.downmix_aacplus</item>
 		<item level="1" text="AAC transcoding" description="Select whether AAC audio tracks should be transcoded." requires="CanAACTranscode" indent="1">config.av.transcodeaac</item>
+		<item level="1" text="HDMI audio output" description="Switch off HDMI sound when listening through an optical receiver." requires="CanSwitchHdmiAudio" indent="1">config.av.hdmiAudioEnabled</item>
 		<item level="1" text="Audio Source" description="Select whether multichannel audio tracks should be converted to PCM or SPDIF." requires="Canaudiosource" indent="1">config.av.audio_source</item>
 		<item level="1" text="Audio Synchronization" />
 		<item level="1" text="General AC3 delay" description="This option selects the general audio delay of Dolby Digital sound tracks." indent="1">config.av.generalAC3delay</item>
@@ -237,7 +238,9 @@
 			<item level="1" text="Show transponder remaining/elapsed as" description="This option allows you to choose how to display the remaining/elapsed time for live TV." indent="1">config.usage.swap_time_display_on_vfd</item>
 			<item level="1" text="Show Media playback remaining/elapsed as" description="This option allows you to choose how to display the remaining/elapsed time for media playback." indent="1">config.usage.swap_media_time_display_on_vfd</item>
 			<item level="0" text="Show time elapsed as positive" description="This option allows you to choose how to display elapsed time, as + or -." indent="1">config.usage.elapsed_time_positive_vfd</item>
-			<item level="0" text="Power On Display" description="This option allows you to Power Off the display." indent="1">config.lcd.power</item>
+		</if>
+		<item level="0" text="Power On Display" description="This option allows you to Power Off the display." conditional="BoxInfo.getItem('ConfigDisplay') or BoxInfo.getItem('machinebuild') in ('gtcombo', 'gtxcombo')" indent="1">config.lcd.power</item>
+		<if requires="ConfigDisplay">
 			<item level="0" text="Show HDMI-Output Res" description="Show HDMI Output Resolution." indent="1">config.lcd.showoutputresolution</item>
 			<item level="0" text="Show HDD progress" description="Disable the HDD Process on VFD." indent="1">config.lcd.hdd</item>
 			<item level="1" text="Software Display Scrolling" />
@@ -1381,10 +1384,12 @@
 	</setup>
 	<setup key="SoftCSA" title="SoftCSA Settings">
 		<item level="0" text="Enable SoftCSA" description="When enabled, turn on the software descrambling of CSA-ALT services." restart="gui">config.softcsa.enabled</item>
-		<item level="0" text="Decoder release strategy" description="How to release the hardware decoder when switching to software descrambling. 'Quick' releases immediately (faster zapping). 'Normal' performs a clean shutdown first (more stable on some boxes). 'Aggressive' performs a full descrambler reset between encrypted channels." restart="gui">config.softcsa.decoderRelease</item>
-		<item level="0" text="Sync mode" description="Select how the descrambled data stream is processed. 'Automatic' uses asynchronous writes (lower CPU usage) with automatic fallback to synchronous if kernel AIO is not supported. 'Synchronous' forces blocking writes (stable, most compatible)." restart="gui">config.softcsa.syncMode</item>
-		<item level="2" text="Decoder start timeout" description="Maximum time to wait for the first descrambling key (CW) before starting the decoder. 'Disabled' starts the decoder immediately without waiting." restart="gui">config.softcsa.waitForDataTimeout</item>
-		<item level="2" text="Decoder start delay" description="Select the delay to buffer descrambled data before starting playback. This can reduce AC3 audio dropouts by ensuring enough data is available when the decoder starts. Higher values are more stable but increase channel switch time." restart="gui">config.softcsa.bufferTime</item>
+		<if conditional="config.softcsa.enabled.value">
+			<item level="0" text="Decoder release strategy" description="How to release the hardware decoder when switching to software descrambling. 'Quick' releases immediately (faster zapping). 'Normal' performs a clean shutdown first (more stable on some boxes). 'Aggressive' performs a full descrambler reset between encrypted channels." restart="gui">config.softcsa.decoderRelease</item>
+			<item level="0" text="Sync mode" description="Select how the descrambled data stream is processed. 'Automatic' uses asynchronous writes (lower CPU usage) with automatic fallback to synchronous if kernel AIO is not supported. 'Synchronous' forces blocking writes (stable, most compatible)." restart="gui">config.softcsa.syncMode</item>
+			<item level="2" text="Decoder start timeout" description="Maximum time to wait for the first descrambling key (CW) before starting the decoder. 'Disabled' starts the decoder immediately without waiting." restart="gui">config.softcsa.waitForDataTimeout</item>
+			<item level="2" text="Decoder start delay" description="Select the delay to buffer descrambled data before starting playback. This can reduce AC3 audio dropouts by ensuring enough data is available when the decoder starts. Higher values are more stable but increase channel switch time." restart="gui">config.softcsa.bufferTime</item>
+		</if>
 	</setup>
 	<setup key="StreamRelay" title="Stream Relay Settings">
 		<item level="2" text="Stream Relay URL" description="IP address of the Stream Relay server used to descramble services that can only be decrypted via Stream Relay.">config.misc.softcam_streamrelay_url</item>

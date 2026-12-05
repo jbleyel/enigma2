@@ -1112,11 +1112,10 @@ RESULT eDVBServiceList::startQuery()
 
 	if (!m_parent.path.empty())
 	{
-		eDVBChannelQuery::compile(q, m_parent.path);
-		if (!q)
+		if (eDVBChannelQuery::compile(q, m_parent.path) || !q)
 		{
 			eDebug("[eDVBServiceList] compile query failed");
-			return err;
+			return -1;
 		}
 	}
 
@@ -2354,6 +2353,17 @@ RESULT eDVBServicePlay::stop()
 
 	stopTimeshift(); /* in case time shift was enabled, remove buffer etc. */
 
+	// A stopped service can outlive its demux. Release the subtitle readers
+	// before the demux is reused, without clearing the cached track selection.
+	m_subtitle_sync_timer->stop();
+	m_new_dvb_subtitle_page_connection = 0;
+	m_new_subtitle_stream_connection = 0;
+	m_new_subtitle_page_connection = 0;
+	m_subtitle_parser = 0;
+	m_teletext_parser = 0;
+	m_dvb_subtitle_pages.clear();
+	m_subtitle_pages.clear();
+
 	cleanupSoftwareDescrambling();
 
 	m_service_handler_timeshift.free();
@@ -2613,7 +2623,11 @@ RESULT eDVBServicePlay::pause()
 		m_pause_position = -1;
 		m_slowmotion = 0;
 		m_is_paused = 1;
-#ifdef DREAMNEXTGEN
+#ifdef GTX_DVB_AV
+		if (m_cue && (m_is_pvr || m_timeshift_active))
+			m_cue->setFilePaused(true);
+#endif
+#if defined(DREAMNEXTGEN) || defined(GTX_DVB_AV)
 		m_decoder->setUserPauseActive(true);
 #endif
 		return m_decoder->pause();
@@ -2656,6 +2670,11 @@ RESULT eDVBServicePlay::unpause()
             resetRecoveryState();
         }
 
+#ifdef GTX_DVB_AV
+		m_decoder->setUserPauseActive(false);
+		if (m_cue && m_cue->filePaused)
+			m_cue->setFilePaused(false);
+#endif
 		RESULT r = m_decoder->play();
 #ifdef DREAMNEXTGEN
 		m_decoder->setUserPauseActive(false);
@@ -3310,6 +3329,9 @@ RESULT eDVBServicePlay::selectTrack(unsigned int i)
 	if (m_decoder->set())
 		return -5;
 
+#ifdef GTX_DVB_AV
+	m_event((iPlayableService*)this, evUpdatedInfo);
+#endif
 	return ret;
 }
 
@@ -4198,8 +4220,20 @@ void eDVBServicePlay::setCutList(ePyObject list)
 			eDebug("[eDVBServicePlay] cutlist entries need to be (pts, type)-tuples (%d %d)", PyLong_Check(ppts), PyLong_Check(ptype));
 			continue;
 		}
-		pts_t pts = PyLong_AsLongLong(ppts);
-		int type = PyLong_AsLong(ptype);
+		int overflow;
+		pts_t pts = PyLong_AsLongLongAndOverflow(ppts, &overflow);
+		if (overflow)
+		{
+			eWarning("[eDVBServicePlay] ignoring cutlist entry %d with an invalid position", i);
+			continue;
+		}
+		long typeValue = PyLong_AsLongAndOverflow(ptype, &overflow);
+		if (overflow || typeValue < 0 || typeValue >= 256)
+		{
+			eWarning("[eDVBServicePlay] ignoring cutlist entry %d with an invalid type", i);
+			continue;
+		}
+		int type = static_cast<int>(typeValue);
 		m_cue_entries.insert(cueEntry(pts, type));
 		eDebug("[eDVBServicePlay] adding %08llx, %d", pts, type);
 	}
@@ -4626,7 +4660,7 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 			selectAudioStream();
 		}
 
-#ifdef DREAMNEXTGEN
+#if defined(DREAMNEXTGEN) || defined(GTX_DVB_AV)
 		/* Kernel AV-sync needs the real PCR-PID for DMX_GET_STC. 0x1FFF
 		 * works in steady state but breaks anchor convergence after seek. */
 		m_decoder->setSyncPCR(pcrpid);
@@ -4848,6 +4882,9 @@ void eDVBServicePlay::cutlistToCuesheet()
 
 RESULT eDVBServicePlay::enableSubtitles(iSubtitleUser *user, SubtitleTrack &track)
 {
+	if (!m_subtitle_parser && !m_teletext_parser)
+		return -1;
+
 	if (m_subtitle_widget)
 		disableSubtitles();
 

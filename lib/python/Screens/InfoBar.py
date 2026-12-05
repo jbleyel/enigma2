@@ -189,7 +189,7 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			self.servicelist.showFavourites()
 
 	def showTvButton(self):
-		if boxtype.startswith('gb') or boxtype in ('classm', 'genius', 'evo', 'galaxym6', 'sf8008', 'sf8008m', 'sx988', 'ip8', 'og2ott4k', 'og2s4k', 'sfx6008'):
+		if boxtype.startswith('gb') or boxtype in ('classm', 'genius', 'evo', 'galaxym6', 'gtcombo', 'gtxcombo', 'sf8008', 'sf8008m', 'sx988', 'ip8', 'og2ott4k', 'og2s4k', 'sfx6008'):
 			self.toogleTvRadio()
 		elif boxtype in ('uniboxhd1', 'uniboxhd2', 'uniboxhd3', 'sezam5000hd', 'mbtwin'):
 			self.showMovies()
@@ -483,8 +483,10 @@ class MoviePlayer(InfoBarAspectSelection, InfoBarSimpleEventView, InfoBarBase, I
 
 	def __init__(self, session, service, slist=None, lastservice=None, fromMovieSelection=True):
 		Screen.__init__(self, session, enableHelp=True)
-		movieListStyles.refreshChoices()
-		self.skinName = movieListStyles.getProviderScreenNames([config.movielist.playerStyle.value, "MoviePlayer"] if config.movielist.playerStyle.value else ["MoviePlayer"])
+		# Derived players need their own skin and plugin-specific widgets.
+		if self.skinName == "MoviePlayer":
+			movieListStyles.refreshChoices()
+			self.skinName = movieListStyles.getProviderScreenNames([config.movielist.playerStyle.value, "MoviePlayer"] if config.movielist.playerStyle.value else ["MoviePlayer"])
 		self.movieInformation = MovieInformation(self)
 		self.movieFileActions = MoviePlayerFileActions(self)
 		self.pts_pvrStateDialog = ""
