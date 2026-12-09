@@ -57,13 +57,17 @@ class ChoiceBoxNew(Screen):
 			"green": self.keyGreen,
 			"yellow": self.keyYellow,
 			"blue": self.keyBlue,
-			"text": self.keyText
+			"text": self.keyText,
+			"menu": self.keyMenu,
+			"info": self.keyInfo
 		}
 		actions = {
 			"ok": (self.keySelect, _("Select the current entry"))
 		}
 		for index, choice in enumerate(choiceList):
 			button = str(buttonList[index])
+			if button == "menu" and self.configOrder:  # MENU resets the order.
+				button = ""
 			self.choiceList.append(ChoiceEntryComponent(key=button, text=choice))
 			if button:
 				self.buttonMap[button] = choiceList[index]
@@ -71,7 +75,7 @@ class ChoiceBoxNew(Screen):
 		self["text"] = Label(text)
 		self["description"] = Label()
 		self["list"] = ChoiceList(list=self.choiceList, selection=selection)
-		self["actions"] = HelpableNumberActionMap(self, ["OkActions", "ColorActions", "TextActions", "NumberActions"], actions, prio=-1, description=_("Choice List Selection Actions"))  # Priority needs to be higher for instantiated versions of this screen.
+		self["actions"] = HelpableNumberActionMap(self, ["OkActions", "ColorActions", "TextActions", "MenuActions", "InfoActions", "NumberActions"], actions, prio=-1, description=_("Choice List Selection Actions"))  # Priority needs to be higher for instantiated versions of this screen.
 		self["cancelAction"] = HelpableActionMap(self, ["OkCancelActions"], {
 			"cancel": (self.keyCancel, _("Cancel the selection and exit"))
 		}, prio=0, description=_("Choice List Actions"))
@@ -128,6 +132,12 @@ class ChoiceBoxNew(Screen):
 
 	def keyText(self):
 		self.goKey("text")
+
+	def keyMenu(self):
+		self.goKey("menu")
+
+	def keyInfo(self):
+		self.goKey("info")
 
 	def keyNumberGlobal(self, number):  # Run a numbered shortcut.
 		self.goKey(str(number))
