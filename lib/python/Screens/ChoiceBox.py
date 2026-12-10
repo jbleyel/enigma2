@@ -221,10 +221,6 @@ class ChoiceBoxNew(Screen):
 		else:
 			self["description"].setText("")
 
-	def __del__(self):
-		if self.updateEntry in self["list"].onSelectionChanged:
-			self["list"].onSelectionChanged.remove(self.updateEntry)
-
 
 class ChoiceBoxSummary(ScreenSummary):
 	def __init__(self, session, parent):
