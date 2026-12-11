@@ -227,7 +227,7 @@ class BoxInformation:  # To maintain data integrity class variables should not b
 			else:
 				result = _("%s MHz") % " / ".join(str(int(x)) for x in speeds)
 			for device in glob("/sys/class/thermal/cooling_device*"):
-				if fileReadLine(f"{device}/type", default="", source=MODULE_NAME).startswith("thermal-cpufreq"):
+				if fileReadLine(f"{device}/type", default="", source=MODULE_NAME).startswith(("thermal-cpufreq", "cpufreq-")):
 					state = fileReadLine(f"{device}/cur_state", default="0", source=MODULE_NAME)
 					if state.isdigit() and int(state) > 0:
 						result = f"{result} ({_("throttled")})"
@@ -242,6 +242,8 @@ class BoxInformation:  # To maintain data integrity class variables should not b
 			result = _("HiSilicon")
 		elif socFamily.startswith("smp"):
 			result = _("Sigma Designs")
+		elif socFamily in ("gxbb",):  # Amlogic on the mainline kernel, without AmlogicFamily
+			result = _("Amlogic")
 		elif socFamily.startswith("bcm") or self.getItem("brand") == "rpi":
 			result = _("Broadcom")
 		else:
@@ -700,6 +702,7 @@ BoxInfo.setItem("Power4x7Standby", fileExists("/proc/stb/fp/power4x7standby"))
 BoxInfo.setItem("Power4x7Suspend", fileExists("/proc/stb/fp/power4x7suspend"))
 BoxInfo.setItem("PowerLed", fileExists("/proc/stb/power/powerled"))
 BoxInfo.setItem("PowerLed2", fileExists("/proc/stb/power/powerled2"))
+BoxInfo.setItem("PowerLedRecordingBlink", fileExists("/sys/module/ledtrig_stbfp/parameters/blink"))
 BoxInfo.setItem("RecoveryMode", fileCheck("/proc/stb/fp/boot_mode") or BoxInfo.getItem("DreamOneTwo"))
 BoxInfo.setItem("Satfinder", isPluginInstalled("Satfinder"))
 BoxInfo.setItem("SmallFlash", BoxInfo.getItem("smallflash"))
