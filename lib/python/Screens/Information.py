@@ -8,7 +8,7 @@ from re import search
 from subprocess import PIPE, Popen
 from urllib.request import urlopen
 
-from enigma import eAVControl, eDVBCSAEngine, eDVBFrontendParametersSatellite, eDVBResourceManager, eGetEnigmaDebugLvl, eInputDeviceManager, eRTSPStreamServer, eServiceCenter, eServiceReference, eStreamServer, eTimer, getDesktop, getE2Rev, getGStreamerVersionString, iFrontendInformation, iPlayableService, iServiceInformation
+from enigma import eAVControl, eDVBFrontendParametersSatellite, eDVBResourceManager, eGetEnigmaDebugLvl, eInputDeviceManager, eRTSPStreamServer, eServiceCenter, eServiceReference, eStreamServer, eTimer, getDesktop, getE2Rev, getGStreamerVersionString, iFrontendInformation, iPlayableService, iServiceInformation
 
 from ServiceReference import ServiceReference
 from Components.About import about
@@ -330,15 +330,20 @@ class InformationCommit(InformationBase):
 				log = []
 				with urlopen(url, timeout=10) as fd:
 					log = loads(fd.read())
+				if isinstance(log, dict):  # The GitHub search API returns the commits in "items".
+					log = log.get("items", [])
 				info = []
 				for data in log:
-					commit = datetime.strptime(data["commit"]["committer"]["date"], "%Y-%m-%dT%H:%M:%SZ").timetuple()
+					commit = datetime.fromisoformat(data["commit"]["committer"]["date"].replace("Z", "+00:00")).astimezone().timetuple()
 					date = f"{dateTimes.getDateShortDayShortMonth(commit)} {dateTimes.getTime(commit)}"
 					author = data["commit"]["author"]["name"]
 					committer = data["commit"]["committer"]["name"]
 					message = [x.rstrip() for x in data["commit"]["message"].split("\n")]
 					if info:
 						info.append("")
+					repository = data.get("repository", {}).get("name")
+					if repository:
+						info.append(_("Repository: %s") % repository)
 					if author == committer:
 						info.append(_("Date: %s   Author & Commit: %s") % (date, author))
 					elif committer:
@@ -673,8 +678,9 @@ class InformationDistribution(InformationBase):
 		mediaService = BoxInfo.getItem("mediaservice")
 		if mediaService:
 			info.append(self.formatLine("P1", _("Media service"), mediaService.replace("enigma2-plugin-systemplugins-", "")))
-		if eDVBCSAEngine.isAvailable():
-			info.append(self.formatLine("P1", _("Software descrambling"), _("Available")))
+		if fileReadLine("/sys/module/dmxcsa/initstate", source=MODULE_NAME) == "live":
+			dmxcsaVersion = fileReadLine("/sys/module/dmxcsa/version", source=MODULE_NAME)
+			info.append(self.formatLine("P1", _("Software descrambling"), f"{_("Available")}{f"  (dmxcsa {dmxcsaVersion})" if dmxcsaVersion else ""}"))
 		info.append("")
 		info.append(self.formatLine("S", _("Build information")))
 		if self.extraSpacing:
@@ -705,12 +711,6 @@ class InformationDistribution(InformationBase):
 			("GStreamer", getGStreamerVersionString().replace("GStreamer ", "")),
 			("FFmpeg", about.getVersionFromOpkg("ffmpeg"))
 		]
-		if eDVBCSAEngine.isAvailable():
-			libName = eDVBCSAEngine.getLibraryName()
-			libVersion = eDVBCSAEngine.getLibraryVersion()
-			if libName and libVersion:
-				libName = libName.capitalize()
-				versions.append((libName, libVersion))
 		for version in versions:
 			info.append(self.formatLine("P1", _("%s version") % version[0], version[1]))
 		bootId = fileReadLine("/proc/sys/kernel/random/boot_id", source=MODULE_NAME)
