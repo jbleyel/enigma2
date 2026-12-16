@@ -118,6 +118,13 @@ void eDVBTSTools::setSource(ePtr<iTsSource> &source, const char *stream_info_fil
 	{
 		eDebug("[eDVBTSTools] setSource loading streaminfo for %s", stream_info_filename);
 		m_streaminfo.load(stream_info_filename);
+		if (m_debugSeek)
+		{
+			off_t apOffset = 0;
+			pts_t apPts = 0;
+			int r = m_streaminfo.getLastAccessPoint(apOffset, apPts);
+			eDebug("[eDVBTSTools] setSource streaminfo loaded: %zu access points, last AP offset=%jd pts=%lld (%llds)%s, file length=%jd", m_streaminfo.getAccessPointCount(), (intmax_t)apOffset, apPts, apPts / 90000, r ? " (none)" : "", (intmax_t)(source ? source->length() : -1));
+		}
 	}
 	m_samples_taken = 0;
 	m_packet_size = m_source ? m_source->getPacketSize() : 188;
@@ -476,6 +483,14 @@ int eDVBTSTools::getOffset(off_t &offset, pts_t &pts, int marg)
 			offset = m_offset_end;
 		else
 			offset = m_streaminfo.getAccessPoint(pts, marg);
+		if (m_debugSeek)
+		{
+			off_t apOffset = 0;
+			pts_t apPts = 0;
+			m_streaminfo.getLastAccessPoint(apOffset, apPts);
+			off_t fileLength = m_source ? m_source->length() : -1;
+			eDebug("[eDVBTSTools] getOffset AP: pts=%lld (%llds) marg=%d -> offset=%jd | %zu APs, last AP offset=%jd pts=%lld (%llds) | file length=%jd%s%s", pts, pts / 90000, marg, (intmax_t)offset, m_streaminfo.getAccessPointCount(), (intmax_t)apOffset, apPts, apPts / 90000, (intmax_t)fileLength, pts > apPts ? " | TARGET BEYOND LAST LOADED AP" : "", fileLength > apOffset + 10 * 1024 * 1024 ? " | FILE GREW SINCE AP LOAD" : "");
+		}
 		return 0;
 	}
 	else

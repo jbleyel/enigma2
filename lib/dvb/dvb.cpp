@@ -2557,9 +2557,13 @@ void eDVBChannel::getNextSourceSpan(off_t current_offset, size_t bytes_read, off
 		}
 
 		off_t offset = 0;
+		if (m_debugSeek)
+			eDebug("[eDVBChannel] seek request: relative=%d now=%lld (%llds) target pts=%lld (%llds), current_offset=%jd", relative, now, now / 90000, pts, pts / 90000, (intmax_t)current_offset);
 		m_tstools_lock.lock();
 		int r = m_tstools.getOffset(offset, pts, -1);
 		m_tstools_lock.unlock();
+		if (m_debugSeek)
+			eDebug("[eDVBChannel] seek request resolved: r=%d offset=%jd (%s current_offset)", r, (intmax_t)offset, offset < current_offset ? "BEFORE" : "after");
 		if (r)
 		{
 			eDebug("[eDVBChannel] get offset for pts=%llu failed!", pts);
