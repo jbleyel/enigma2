@@ -1348,10 +1348,13 @@ class InformationReceiver(InformationBase):
 			info.append("")
 		info.append(self.formatLine("P1", _("Drivers version"), formatDate(BoxInfo.getItem("driversdate"))))
 		info.append(self.formatLine("P1", _("Kernel version"), BoxInfo.getItem("KernelVersion")))
+		deviceTree = fileReadLine("/proc/device-tree/model", source=MODULE_NAME)
+		if deviceTree:
+			info.append(self.formatLine("P1", _("Device tree"), deviceTree))
 		deviceId = fileReadLine("/proc/device-tree/amlogic-dt-id", source=MODULE_NAME)
 		if deviceId:
 			info.append(self.formatLine("P1", _("Device id"), deviceId))
-		givenId = fileReadLine("/proc/device-tree/le-dt-id", source=MODULE_NAME)
+		givenId = fileReadLine("/proc/device-tree/le-dt-id", source=MODULE_NAME) or fileReadLine("/proc/device-tree/coreelec-dt-id", source=MODULE_NAME)
 		if givenId:
 			info.append(self.formatLine("P1", _("Given device id"), givenId))
 		if BoxInfo.getItem("HiSilicon"):

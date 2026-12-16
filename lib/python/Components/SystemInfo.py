@@ -389,6 +389,8 @@ MACHINEBUILD = BoxInfo.getItem("machinebuild")
 
 BoxInfo.setItem("DreamOneTwo", MODEL in {"dreamone", "dreamtwo"})
 BoxInfo.setItem("GTMediaCombo", MACHINEBUILD in {"gtcombo", "gtxcombo"})
+# Amlogic linux-gtx driver stack: SM1 (S905X3) and SC2 (S905X4) share kernel, decoder and demux drivers.
+BoxInfo.setItem("AmlogicSM1", SOC_FAMILY in ("amlogic-sm1", "amlogic-sc2"))
 
 
 def getBoxDisplayName():  # This function returns a tuple like ("BRANDNAME", "BOXNAME")
@@ -407,7 +409,7 @@ def getDemodVersion():
 
 
 def getNumVideoDecoders():
-	if BoxInfo.getItem("GTMediaCombo") and exists("/dev/amstream_vframe"):
+	if BoxInfo.getItem("AmlogicSM1") and exists("/dev/amstream_vframe"):
 		return 2 if exists("/sys/class/video/axis_pip") else 1
 	numVideoDecoders = 0
 	while fileExists(f"/dev/dvb/adapter0/video{numVideoDecoders}", "f"):
