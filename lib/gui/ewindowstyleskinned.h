@@ -54,7 +54,7 @@ public:
 
 	void setPixmap(int bs, int bp, ePtr<gPixmap> &pixmap);
 	void setPixmap(int bs, int bp, gPixmap &pixmap);
-	void setBorderColor(int bs, int bp, const gRGB &color, int size);
+	void setBorderColor(int bs, int bp, const gRGB &color, int thickness);
 
 	enum {
 		colBackground,

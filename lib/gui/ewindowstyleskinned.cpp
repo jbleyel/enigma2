@@ -283,9 +283,9 @@ void eWindowStyleSkinned::setPixmap(int bs, int bp, gPixmap &pixmap)
 	recalcBorder(bs);
 }
 
-void eWindowStyleSkinned::setBorderColor(int bs, int bp, const gRGB &color, int size)
+void eWindowStyleSkinned::setBorderColor(int bs, int bp, const gRGB &color, int thickness)
 {
-	if ((bs >= bsMax) || (bs < 0) || (size <= 0))
+	if ((bs >= bsMax) || (bs < 0) || (thickness <= 0))
 		return;
 
 	const int tile = 256; // Length along the tiling direction to keep the number of blits low.
@@ -295,11 +295,11 @@ void eWindowStyleSkinned::setBorderColor(int bs, int bp, const gRGB &color, int 
 	{
 		if (!(bp & b))
 			continue;
-		eSize pixmapSize(size, size); // Corners.
+		eSize pixmapSize(thickness, thickness); // Corners.
 		if (b == bpTop || b == bpBottom)
-			pixmapSize = eSize(tile, size);
+			pixmapSize = eSize(tile, thickness);
 		else if (b == bpLeft || b == bpRight)
-			pixmapSize = eSize(size, tile);
+			pixmapSize = eSize(thickness, tile);
 		else if (b == bpBackground)
 			pixmapSize = eSize(tile, tile);
 		ePtr<gPixmap> pixmap = new gPixmap(pixmapSize, 32, gPixmap::accelNever);
