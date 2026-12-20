@@ -340,8 +340,9 @@ static inline float ringClamp(float v)
 
 /*
  * orCircular: foregroundColor = arc, borderColor = track (full ring behind the arc, optional),
- * ringWidth = stroke width. The arc starts at 12 o'clock, has round caps and runs from start
- * (setStartEnd) to value. Colours may be semi-transparent. Gradients and pixmaps are not used.
+ * ringWidth = stroke width. The arc starts at 12 o'clock and runs from start (setStartEnd) to value.
+ * Its ends are round, or flat when the ring is too thick for round caps (inner radius < half width).
+ * Colours may be semi-transparent. Gradients and pixmaps are not used.
  */
 void eSlider::paintRing(gPainter &painter, ePtr<eWindowStyle> &style)
 {
@@ -382,8 +383,13 @@ void eSlider::paintRing(gPainter &painter, ePtr<eWindowStyle> &style)
 		const float cx = s.width() / 2.0f, cy = s.height() / 2.0f;
 		const float half = key.width / 2.0f;
 		const float mid = diameter / 2.0f - half; // Radius of the stroke centre, outer edge on the widget edge.
-		const float c0x = cx + dir * mid * sinf(a0), c0y = cy - mid * cosf(a0);
-		const float c1x = cx + dir * mid * sinf(a1), c1y = cy - mid * cosf(a1);
+		const float outer = diameter / 2.0f, inner = mid - half;
+		const float u0x = dir * sinf(a0), u0y = -cosf(a0); // Unit vectors of the start and end rays.
+		const float u1x = dir * sinf(a1), u1y = -cosf(a1);
+		const float c0x = cx + mid * u0x, c0y = cy + mid * u0y; // Centres of the round caps.
+		const float c1x = cx + mid * u1x, c1y = cy + mid * u1y;
+		// Round caps only while they fit beside the hole, otherwise they reach across the centre into the gap.
+		const bool roundCaps = inner >= half;
 
 		// Skin colours carry transparency in 'a' (0 = opaque), the 32 bpp pixmap carries opacity.
 		const gRGB track(key.track);
@@ -397,7 +403,8 @@ void eSlider::paintRing(gPainter &painter, ePtr<eWindowStyle> &style)
 			for (int x = 0; x < s.width(); ++x, ++dst)
 			{
 				const float dx = x + 0.5f - cx;
-				const float ring = ringClamp(half + 0.5f - fabsf(sqrtf(dx * dx + dy * dy) - mid));
+				const float r = sqrtf(dx * dx + dy * dy);
+				const float ring = ringClamp(std::min(outer + 0.5f - r, inner > 0.0f ? r - inner + 0.5f : 1.0f));
 				if (ring <= 0.0f)
 				{
 					dst->value = 0;
@@ -411,13 +418,25 @@ void eSlider::paintRing(gPainter &painter, ePtr<eWindowStyle> &style)
 					float angle = atan2f(dir * dx, -dy);
 					if (angle < 0.0f)
 						angle += twoPi;
-					if (angle >= a0 && angle <= a1)
-						arc = ring;
-					else // Round caps at both ends.
+					const bool inside = angle >= a0 && angle <= a1;
+					if (roundCaps)
 					{
-						const float d0 = hypotf(x + 0.5f - c0x, y + 0.5f - c0y);
-						const float d1 = hypotf(x + 0.5f - c1x, y + 0.5f - c1y);
-						arc = ringClamp(half + 0.5f - std::min(d0, d1));
+						if (inside)
+							arc = ring;
+						else
+						{
+							const float d0 = hypotf(x + 0.5f - c0x, y + 0.5f - c0y);
+							const float d1 = hypotf(x + 0.5f - c1x, y + 0.5f - c1y);
+							arc = ringClamp(half + 0.5f - std::min(d0, d1));
+						}
+					}
+					else // Flat ends, anti-aliased by the distance to the nearest end ray.
+					{
+						const float t0 = dx * u0x + dy * u0y, t1 = dx * u1x + dy * u1y;
+						const float d0 = t0 > 0.0f ? fabsf(dx * u0y - dy * u0x) : r;
+						const float d1 = t1 > 0.0f ? fabsf(dx * u1y - dy * u1x) : r;
+						const float d = std::min(d0, d1);
+						arc = ring * ringClamp(inside ? d + 0.5f : 0.5f - d);
 					}
 				}
 				const float af = arc * fgOpacity;

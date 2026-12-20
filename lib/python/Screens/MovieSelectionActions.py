@@ -270,20 +270,13 @@ class MovieSelectionActions:
 			title = movieTitle(current)
 		else:
 			title = screen.getTitle()
-		menu = []
+		menu = [(_("Settings"), "menu", screen.configure)]
 		if marks:
 			menu.append((_("Play selected movies"), "bullet", self.playSelected))
 		if library and not physical and current is not None:
 			menu.append((_("Open selected movie or series"), "bullet", screen.libraryView.openItem))
 		if inTrash and not trashFolder:
 			menu.append((_("Restore to original location"), "bullet", self.restore))
-		if currentMedia:
-			menu.append((_("Unmark movie") if path in marks else _("Mark movie"), "1", self.toggleMark))
-		markable = sum(1 for x in movieList.list if self.isMediaItem(x)) if physical else 0
-		if markable > len(marks):
-			menu.append((_("Select all movies on this page") if library else _("Select all movies in this list"), "2", self.markAll))
-		if marks:
-			menu.append((_("Clear movie selection"), "bullet", self.clearMarks))
 		if targets:
 			edit = [
 				(_("Edit title and description"), single and self.edit, False),
@@ -332,13 +325,15 @@ class MovieSelectionActions:
 		if any(x is not None for x in (self.screenStyle, self.widgetStyle, self.sortType, self.librarySort)):
 			view.append((_("Use configured defaults"), self.resetTemporaryView, False))
 		view.append((_("Reload view"), screen.libraryView.load, False) if library else (_("Refresh movie folder"), screen.refreshMovieFolder, False))
-		addGroup(_("View and sorting"), "info", view)
+		addGroup(_("Design"), "info", view)
 		folders = []
 		if not library and not screen.folderView.active and TRASHCAN not in normpath(screen.current_ref.getPath()).split("/"):
 			folders.extend(((_("Create Directory"), screen.do_createdir, False), (_("Remove Bookmark") if screen.exist_bookmark() else _("Add Bookmark"), screen.do_addbookmark, False)))
 			if folder and not trashFolder:
 				folders.append((_("Hide this folder"), self.hideFolder, False))
 		folders.extend(((_("Hidden folders"), self.hiddenFolders, False), (_("Virtual collections"), screen.folderView.collections, False)))
+		if not library:
+			folders.extend(((_("Device mounts"), screen.showDeviceMounts, False), (_("Network mounts"), screen.showNetworkMounts, False)))
 		addGroup(_("Folders and collections") if library else _("Folders and bookmarks"), "8", folders)
 		maintenance = []
 		if targets and config.movielist.eitMode.value != "off":
@@ -352,9 +347,13 @@ class MovieSelectionActions:
 			(_("Find old watched movies"), partial(self.maintenance, "watched"), False)
 		))
 		addGroup(_("Movie maintenance"), "9", maintenance)
-		if not library:
-			addGroup(_("Storage devices and network mounts"), "0", [(_("Device mounts"), screen.showDeviceMounts, False), (_("Network mounts"), screen.showNetworkMounts, False)])
-		menu.append((_("Settings"), "menu", screen.configure))
+		if currentMedia:
+			menu.append((_("Unmark movie") if path in marks else _("Mark movie"), "1", self.toggleMark))
+		markable = sum(1 for x in movieList.list if self.isMediaItem(x)) if physical else 0
+		if markable > len(marks):
+			menu.append((_("Select all movies on this page") if library else _("Select all movies in this list"), "2", self.markAll))
+		if marks:
+			menu.append((_("Clear movie selection"), "bullet", self.clearMarks))
 		return title, menu
 
 	def hideFolder(self):
