@@ -37,6 +37,7 @@ from Components.Label import Label
 from Components.Pixmap import Pixmap
 from Components.PluginComponent import plugins
 from Components.ScrollLabel import ScrollLabel
+from Components.Slider import Slider
 from Components.Sources.List import List
 from Components.Sources.StaticText import StaticText
 from Plugins.Plugin import PluginDescriptor
@@ -83,7 +84,7 @@ class GUITest(Screen, HelpableScreen):
 		<eLabel position="10,44" size="e-20,36" text="Press a number key 1–9 to open a test screen   |   OK / Red: Close" backgroundColor="#00222222" font="Regular;20" horizontalAlignment="center" verticalAlignment="center" />
 		<!-- Left column: keys 1–4 -->
 		<eLabel position="50,100" size="60,52" text="1" backgroundColor="#00335577" font="Regular;28" horizontalAlignment="center" verticalAlignment="center" cornerRadius="6" />
-		<eLabel position="118,100" size="500,52" text="eRectangle and eLabel widgets" backgroundColor="#001a2a3a" font="Regular;22" horizontalAlignment="left" verticalAlignment="center" />
+		<eLabel position="118,100" size="500,52" text="eRectangle, eLabel and circular eSlider" backgroundColor="#001a2a3a" font="Regular;22" horizontalAlignment="left" verticalAlignment="center" />
 		<eLabel position="50,160" size="60,52" text="2" backgroundColor="#00335577" font="Regular;28" horizontalAlignment="center" verticalAlignment="center" cornerRadius="6" />
 		<eLabel position="118,160" size="500,52" text="Panel alignment and include panels" backgroundColor="#001a2a3a" font="Regular;22" horizontalAlignment="left" verticalAlignment="center" />
 		<eLabel position="50,220" size="60,52" text="3" backgroundColor="#00335577" font="Regular;28" horizontalAlignment="center" verticalAlignment="center" cornerRadius="6" />
@@ -239,6 +240,13 @@ class GUITestScreen1(GUITestScreenBase):
 		<eLabel position="600,460" size="100,100" text="TEST Text" backgroundColor="blue" cornerRadius="8" horizontalAlignment="center" verticalAlignment="center" widgetBorderColor="red" widgetBorderWidth="4" />
 		<eLabel position="720,460" size="100,100" text="TEST Text" backgroundColor="blue" foregroundColor="yellow" horizontalAlignment="center" verticalAlignment="center" />
 		<eLabel position="840,460" size="100,100" text="TEST Text" backgroundColor="blue" horizontalAlignment="center" verticalAlignment="center" />
+		<widget name="ring1" position="970,100" size="90,90" foregroundColor="blue" orientation="orCircular" transparent="1" />
+		<widget name="ring2" position="1075,100" size="90,90" foregroundColor="yellow" borderColor="#00404040" orientation="orClockwise" ringWidth="12" transparent="1" />
+		<eLabel position="1075,100" size="90,90" text="60%" font="Regular;20" horizontalAlignment="center" verticalAlignment="center" transparent="1" zPosition="1" />
+		<widget name="ring3" position="1180,100" size="90,90" foregroundColor="green" borderColor="#00404040" orientation="orCircular" ringWidth="6" transparent="1" />
+		<widget name="ring4" position="970,220" size="90,90" foregroundColor="red" borderColor="#00404040" orientation="orCounterClockwise" ringWidth="12" transparent="1" />
+		<widget name="ring5" position="1075,220" size="90,90" foregroundColor="#80ff0000" borderColor="blue" orientation="orCircular" ringWidth="20" transparent="1" />
+		<widget name="ring6" position="1170,220" size="100,90" foregroundColor="yellow" orientation="orCircular" ringWidth="45" backgroundColor="#00202020" />
 
 		<widget name="image" position="0,0" size="e,e" alphatest="off" scale="scale" transparent="0" zPosition="+1" />
 		<widget source="key_red" render="Label" position="0,e-40" size="180,40" backgroundColor="key_red" conditional="key_red" font="Regular;20" foregroundColor="key_text" horizontalAlignment="center" verticalAlignment="center" zPosition="+2">
@@ -254,7 +262,15 @@ class GUITestScreen1(GUITestScreenBase):
 
 	def __init__(self, session):
 		GUITestScreenBase.__init__(self, session, "1")
-		self["item1"] = Label(_("This screen demonstrates the eRectangle and eLabel widgets."))
+		self["item1"] = Label(_("This screen demonstrates the eRectangle, eLabel and circular eSlider widgets."))
+		self.ringValues = (25, 60, 100, 40, 75, 85)
+		for index in range(1, len(self.ringValues) + 1):
+			self[f"ring{index}"] = Slider(0, 100)
+
+	def layoutFinished(self):
+		GUITestScreenBase.layoutFinished(self)
+		for index, value in enumerate(self.ringValues, start=1):
+			self[f"ring{index}"].setValue(value)
 
 
 class GUITestScreen2(GUITestScreenBase):
