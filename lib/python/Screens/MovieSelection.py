@@ -1195,10 +1195,19 @@ class MovieSelection(Screen, SelectionEventInfo, InfoBarBase, ProtectedScreen):
 			self.close(current)
 
 	def doContext(self):
+		def menuSelection():
+			current = self.getCurrent()
+			return self.libraryActive, self.physical, current.getPath() if current is not None else None, frozenset(self.list.markedPaths)
+
 		def menuClosed(callback=None):
 			if callback:
-				callback()
+				# A background job can clear the marks or move the cursor while a submenu is open.
+				if callback != self.configure and menuSelection() != selection:
+					self.showActionFeedback(_("The selection has changed. Please open the menu again."))
+				else:
+					callback()
 
+		selection = menuSelection()
 		self.session.openWithCallback(menuClosed, MovieSelectionContextMenu, self)
 
 	def can_library(self, item):
@@ -1294,12 +1303,16 @@ class MovieSelection(Screen, SelectionEventInfo, InfoBarBase, ProtectedScreen):
 			self.close(service)
 
 	def saveLocalSettings(self):
-		try:
-			path = join(config.movielist.last_videodir.value, ".e2settings.pkl")
-			with open(path, "wb") as fd:
-				dump(self.settings, fd, protocol=5)
-		except OSError as err:
-			print(f"[MovieSelection] Error {err.errno}: Failed to save settings to '{path}'!  ({err.strerror})")
+		if config.movielist.settings_per_directory.value:  # The file is only read with per folder settings.
+			try:
+				path = join(config.movielist.last_videodir.value, ".e2settings.pkl")
+				with open(path, "wb") as fd:
+					dump(self.settings, fd, protocol=5)
+				folder = normpath(config.movielist.last_videodir.value)
+				if folder in movieMaintenanceState.directorySettings:
+					movieMaintenanceState.directorySettings[folder] = dict(self.settings)
+			except OSError as err:
+				print(f"[MovieSelection] Error {err.errno}: Failed to save settings to '{path}'!  ({err.strerror})")
 		# Also set config items, in case the user has a read-only disk.
 		config.movielist.moviesort.value = self.settings["moviesort"]
 		config.movielist.description.value = self.settings["description"]
@@ -1530,12 +1543,14 @@ class MovieSelection(Screen, SelectionEventInfo, InfoBarBase, ProtectedScreen):
 			self["TrashcanSize"].update(config.movielist.last_videodir.value)
 		if self.reload_sel is None:
 			self.reload_sel = self.getCurrent()
-		if cached and normpath(self.current_ref.getPath()) in movieMaintenanceState.directorySettings:
-			self.applyConfigSettings(movieMaintenanceState.directorySettings[normpath(self.current_ref.getPath())])
+		folder = normpath(self.current_ref.getPath())
+		perDirectory = config.movielist.settings_per_directory.value
+		if perDirectory and cached and folder in movieMaintenanceState.directorySettings:
+			self.applyConfigSettings(movieMaintenanceState.directorySettings[folder])
 		else:
 			self.loadLocalSettings()
-			if config.movielist.fileListCache.value != "off":
-				movieMaintenanceState.directorySettings[normpath(self.current_ref.getPath())] = dict(self.settings)
+			if perDirectory and config.movielist.fileListCache.value != "off":
+				movieMaintenanceState.directorySettings[folder] = dict(self.settings)
 		self["list"].reload(self.current_ref, self.selected_tags)
 		self.folderView.load()
 		self.list.markedPaths.intersection_update(item[0].getPath() for item in self.list.list)
@@ -2062,7 +2077,7 @@ class MovieSelection(Screen, SelectionEventInfo, InfoBarBase, ProtectedScreen):
 		recordings = self.session.nav.getRecordings(False, pNavigation.isRealRecording)
 		nextRecordingTime = -1 if recordings else self.session.nav.RecordTimer.getNextRecordingTime()
 		msg = f"\n\n{_("Recording(s) are in progress or coming up in few seconds!")}" if recordings or (nextRecordingTime > 0 and (nextRecordingTime - int(time())) < 120) else ""
-		self.session.openWithCallback(self.purgeConfirmed, MessageBox, f"{_("Permanently delete all recordings in the trashcan?")}{msg}", windowTitle=self.getTitle())
+		self.session.openWithCallback(self.purgeConfirmed, MessageBox, f"{_("Permanently delete all recordings in the trashcan?")}{msg}", default=False, windowTitle=self.getTitle())
 
 	def purgeConfirmed(self, confirmed):
 		if not confirmed:

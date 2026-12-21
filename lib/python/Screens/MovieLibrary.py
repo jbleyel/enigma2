@@ -54,7 +54,7 @@ class MovieFolderView:
 					item = {"title": basename(normpath(target)) or target, "description": _("Bookmark: %s") % target}
 					virtualRows.append((service, MovieListServiceInfo(item), 0, None))
 		mode = config.movielist.virtualGrouping.value
-		if root in config.movielist.ungroupedFolders.value:
+		if inTrashcan or root in config.movielist.ungroupedFolders.value:
 			mode = "off"
 		if mode != "off":
 			items = []
@@ -73,7 +73,7 @@ class MovieFolderView:
 				self.groups[path] = {"title": group["title"], "rows": members, "cached": self.rootCached}
 				groupedPaths.update(x[0].getPath() for x in members)
 				virtualRows.append(self.folderRow(path, group["title"], len(members), max(x[2] for x in members)))
-		for identifier, collection in config.movielist.collections.value.items():
+		for identifier, collection in () if inTrashcan else config.movielist.collections.value.items():
 			path = f"aml://collection/{identifier}/"
 			members = []
 			for item in collection.get("items", []):
@@ -451,6 +451,7 @@ class MovieLibraryView:
 		# The player updates this live cache; cached browsing must never open .cuts files.
 		from Screens import InfoBarGenerics
 		resumeByPath = {eServiceReference(reference).getPath(): resume for reference, resume in InfoBarGenerics.resumePointCache.items()}
+		catalogue = movieMaintenanceState.catalogue  # The snapshot keeps the progress from its last scan.
 		rows = []
 		for item in result.get("items", []):
 			item = dict(item)
@@ -462,6 +463,8 @@ class MovieLibraryView:
 			if self.physical and (resume := resumeByPath.get(path)):
 				length = resume[2] or (item.get("duration") or 0) * 90000
 				item["progress"] = min(100, 100 * resume[1] // length) if length else 0
+			elif self.physical and "progress" not in item and path in catalogue:
+				item["progress"] = catalogue[path].get("progress")  # None marks an unwatched movie, like in the folder view.
 			rows.append((service, MovieListServiceInfo(item), item.get("recordedAt", 0), None))
 			self.libraryItems[path] = item
 		self.list.markedPaths.intersection_update(self.libraryItems)
