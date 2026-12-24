@@ -244,16 +244,6 @@ pts_t eMPEGStreamInformation::getInterpolated(off_t offset)
 	return before_ts + diff;
 }
 
-int eMPEGStreamInformation::getLastAccessPoint(off_t &offset, pts_t &pts)
-{
-	if (m_access_points.empty())
-		return -1;
-	std::map<off_t, pts_t>::const_reverse_iterator i = m_access_points.rbegin();
-	offset = i->first;
-	pts = i->second - getDelta(i->first);
-	return 0;
-}
-
 off_t eMPEGStreamInformation::getAccessPoint(pts_t ts, int marg)
 {
 	//eDebug("[eMPEGStreamInformation::getAccessPoint] ts=%llu, marg=%d", ts, marg);

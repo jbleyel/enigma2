@@ -32,9 +32,6 @@ public:
 	int getNextAccessPoint(pts_t &ts, const pts_t &start, int direction);
 
 	bool hasAccessPoints() { return !m_access_points.empty(); }
-	/* debug: number of loaded access points and the last one (offset, delta-corrected pts) */
-	size_t getAccessPointCount() { return m_access_points.size(); }
-	int getLastAccessPoint(off_t &offset, pts_t &pts);
 	bool hasStructure() { return m_structure_read_fd >= 0; }
 
 		/* get a structure entry at given offset (or previous one, if no exact match was found).
