@@ -877,7 +877,8 @@ def InitUsageConfig():
 	if BoxInfo.getItem("DisplayDigitsOnly"):
 		config.usage.blinking_display_clock_during_recording = ConfigSelection(default="Time", choices=[
 			("Time", _("Time")),
-			("DisplayBlink", _("Blinking Display"))
+			("DisplayBlink", _("Blinking Display")),
+			("Nothing", _("Nothing"))
 		])
 	elif BoxInfo.getItem("displaytype") in ("7segment",):
 		config.usage.blinking_display_clock_during_recording = ConfigSelection(default="Rec", choices=[
@@ -896,7 +897,7 @@ def InitUsageConfig():
 			("RecBlink", _("Blinking REC symbol")),
 			("Channel", _("Channel name"))
 		])
-	elif BoxInfo.getItem("DisplayDigitsOnly"):
+	if BoxInfo.getItem("DisplayDigitsOnly"):
 		config.usage.blinking_rec_symbol_during_recording = ConfigSelection(default="Time", choices=[
 			("Time", _("Time")),
 			("DisplayBlink", _("Blinking Display"))

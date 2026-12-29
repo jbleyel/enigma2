@@ -5,7 +5,7 @@ from os.path import islink, join, normpath, realpath, split, splitext
 from random import shuffle
 from struct import Struct
 
-from enigma import BT_KEEP_ASPECT_RATIO, BT_SCALE, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER, eListbox, eListboxPythonMultiContent, eServiceCenter, eServiceReference, eServiceReferenceFS, eSize, eTimer, gFont, iServiceInformation, loadPNG
+from enigma import BT_KEEP_ASPECT_RATIO, BT_SCALE, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER, eListbox, eListboxPythonMultiContent, eServiceCenter, eServiceFactoryFS, eServiceReference, eServiceReferenceFS, eSize, eTimer, gFont, iServiceInformation, loadPNG
 
 import NavigationInstance
 from ServiceReference import ServiceReference
@@ -13,6 +13,7 @@ from skin import fonts, getSkinFactor, parameters, parseFont
 from Components.config import config
 from Components.FileList import AUDIO_EXTENSIONS, DVD_EXTENSIONS, IMAGE_EXTENSIONS, KNOWN_EXTENSIONS, MOVIE_EXTENSIONS, PLAYLIST_EXTENSIONS
 from Components.GUIComponent import GUIComponent
+from Components.International import international
 from Components.MovieListSettings import movieListSettings
 from Components.MovieListStyle import movieListStyles
 from Components.MultiContent import MultiContentEntryPixmapAlphaBlend, MultiContentEntryPixmapAlphaTest, MultiContentEntryProgress, MultiContentEntryText
@@ -689,6 +690,9 @@ class MovieList(GUIComponent):
 			self.moviePreviews[path] = pixmap
 			self.invalidateMoviePaths((path,))
 
+	def updateFirstFileEntry(self):
+		self.firstFileEntry = next((index for index, row in enumerate(self.list) if not row[0].flags & eServiceReference.mustDescent), len(self.list))
+
 	def moveToFirstMovie(self):
 		if self.firstFileEntry < len(self.list):
 			self.instance.moveSelectionTo(self.firstFileEntry)
@@ -815,19 +819,27 @@ class MovieList(GUIComponent):
 				serviceref = reflist.getNext()
 				if not serviceref.valid():
 					break
-				if normpath(serviceref.getPath()) in hiddenFolders:
-					continue
-				info = serviceHandler.info(serviceref) or justStubInfo
 				path = serviceref.getPath()
-				item = {"path": path, "title": info.getName(serviceref), "recordedAt": info.getInfo(serviceref, iServiceInformation.sTimeCreate), "symlink": islink(normpath(path)) if lifetime or not config.movielist.showSymlinks.value else False}
+				if normpath(path) in hiddenFolders:
+					continue
+				if serviceref.flags & eServiceReference.isIdleFileLink:
+					# Keep the original reference for playback and avoid opening the target for metadata.
+					serviceref.flags &= ~eServiceReference.isIdleFileLink
+					info = MovieListServiceInfo({"recordingTitle": split(path)[1]})
+					symlink = True
+				else:
+					info = serviceHandler.info(serviceref) or justStubInfo
+					symlink = islink(normpath(path)) if lifetime or not config.movielist.showSymlinks.value else False
+				item = {"path": path, "title": info.getName(serviceref), "recordedAt": info.getInfo(serviceref, iServiceInformation.sTimeCreate), "symlink": symlink}
 				item["recordingTitle"] = item["title"]
 				if serviceref.flags & eServiceReference.mustDescent:
 					item["title"] = split(normpath(path))[1]
+					idle = eServiceFactoryFS.isIdleAutomount(path)  # Looking into it would mount the share or wait for a server that is off.
 					try:
-						item["recordedAt"] = int(stat(path).st_mtime)
+						item["recordedAt"] = 0 if idle else int(stat(path).st_mtime)
 					except OSError:
 						continue
-					if not item["symlink"] or config.movielist.showSymlinks.value:
+					if not idle and (not item["symlink"] or config.movielist.showSymlinks.value):
 						item.update(MovieStructure.detect(path, config.movielist.recognizeDVD.value, config.movielist.recognizeBluray.value, config.movielist.recognizeMovieFolders.value))
 				elif lifetime:
 					item.update(description=info.getInfoString(serviceref, iServiceInformation.sDescription), serviceReference=info.getInfoString(serviceref, iServiceInformation.sServiceref), tags=info.getInfoString(serviceref, iServiceInformation.sTags))
@@ -940,7 +952,7 @@ class MovieList(GUIComponent):
 							self.parentDirectory = index
 							break
 		self.root = root
-		self.firstFileEntry = next((index for index, row in enumerate(self.list) if not row[0].flags & eServiceReference.mustDescent), len(self.list))
+		self.updateFirstFileEntry()
 		self.updateRecordingLengths()
 		# Finally, store a list of all tags which were found. these can be presented to the user to filter the list.
 		# ML: Only use the tags that occur more than once in the list OR that were really in the tag set of some file.
@@ -983,15 +995,15 @@ class MovieList(GUIComponent):
 		ref = x[0]  # x = ref, info, begin, ...
 		name = x[1] and x[1].getName(ref)
 		if ref.flags & eServiceReference.mustDescent:
-			return 0, name and name.lower() or "", -x[2]
-		return 1, name and name.lower() or "", -x[2]
+			return 0, international.alphabeticSortKey(name), -x[2]
+		return 1, international.alphabeticSortKey(name), -x[2]
 
 	def buildAlphaDateSortKey(self, x):  # As for buildAlphaNumericSortKey, but without negating dates.
 		ref = x[0]  # x = ref, info, begin, ...
 		name = x[1] and x[1].getName(ref)
 		if ref.flags & eServiceReference.mustDescent:
-			return 0, name and name.lower() or "", x[2]
-		return 1, name and name.lower() or "", x[2]
+			return 0, international.alphabeticSortKey(name), x[2]
+		return 1, international.alphabeticSortKey(name), x[2]
 
 	def buildAlphaNumericFlatSortKey(self, x):
 		ref = x[0]
@@ -1002,19 +1014,11 @@ class MovieList(GUIComponent):
 				p = split(p[0])
 			name = p[1]
 		# print(f"[MovieList] Sorting for '{name}'.")
-		return 1, name and name.lower() or "", -x[2]
+		return 1, international.alphabeticSortKey(name), -x[2]
 
 	def buildBeginTimeSortKey(self, x):
 		ref = x[0]  # x = ref, info, begin, ...
-		if ref.flags & eServiceReference.mustDescent:
-			begin = 0
-			if x[1]:
-				try:
-					begin = -stat(ref.getPath()).st_mtime
-				except OSError as error:
-					print(f"[MovieList] Unable to read directory modification time for '{ref.getPath()}': {error}")
-			return 0, "", begin
-		return 1, "", -x[2]
+		return 0 if ref.flags & eServiceReference.mustDescent else 1, "", -x[2]
 
 	def buildGroupwiseSortkey(self, x):  # Sort recordings by date, sort MP3 and stuff by name.
 		ref = x[0]  # x = ref, info, begin, ...
