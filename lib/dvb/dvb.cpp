@@ -98,7 +98,7 @@ ePtr<eDVBResourceManager> NewResourceManagerPtr(void)
 }
 
 eDVBResourceManager::eDVBResourceManager()
-	:m_rtlsdr_acquired(false), m_releaseCachedChannelTimer(eTimer::create(eApp))
+	:m_rtlsdr_acquired(false), m_releaseCachedChannelTimer(eTimer::create(eApp)), m_releaseWarmChannelTimer(eTimer::create(eApp))
 {
 	avail = 1;
 	busy = 0;
@@ -151,6 +151,7 @@ eDVBResourceManager::eDVBResourceManager()
 			}
 
 	CONNECT(m_releaseCachedChannelTimer->timeout, eDVBResourceManager::releaseCachedChannel);
+	CONNECT(m_releaseWarmChannelTimer->timeout, eDVBResourceManager::warmChannelTimeout);
 }
 
 void eDVBResourceManager::feStateChanged()
@@ -1522,6 +1523,33 @@ RESULT eDVBResourceManager::allocateChannel(const eDVBChannelID &channelid, eUse
 		/* first, check if a channel is already existing. */
 	std::list<active_channel> &active_channels = simulate ? m_active_simulate_channels : m_active_channels;
 
+	eUsePtr<iDVBChannel> warm_channel; // keeps the channel in use until the caller has it
+	if (!simulate && m_warm_channel)
+	{
+		ePtr<iDVBFrontend> fe;
+		if (channelid == ((eDVBChannel*)&(*m_warm_channel))->getChannelID() && !m_warm_channel->getFrontend(fe) && fe
+			&& isWarmChannelUsable(channelid, *static_cast<eDVBFrontend*>(&*fe)))
+		{
+			eDebug("[eDVBResourceManager] warm channel taken over");
+			warm_channel = m_warm_channel;
+			static_cast<eDVBFrontend*>(&*fe)->resumeWarmTune();
+			m_releaseWarmChannelTimer->stop();
+			m_warm_channel = 0;
+			if (m_warm_decoder)
+			{
+				// Not everybody who takes the channel shows it.
+				m_warm_release_deferred = false;
+				m_releaseWarmChannelTimer->start(3000, true);
+			}
+		}
+		else
+		{
+			eDebug("[eDVBResourceManager] warm channel not needed");
+			fe = 0;
+			dropWarmChannel();
+		}
+	}
+
 	if (!simulate && m_cached_channel)
 	{
 		eDVBChannel *cache_chan = (eDVBChannel*)&(*m_cached_channel);
@@ -1544,6 +1572,7 @@ RESULT eDVBResourceManager::allocateChannel(const eDVBChannelID &channelid, eUse
 		m_cached_channel_state_changed_conn.disconnect();
 		m_cached_channel=0;
 		m_releaseCachedChannelTimer->stop();
+		warm_channel = 0;
 	}
 
 	eDebugNoSimulate("[eDVBResourceManager] allocate channel.. %04x:%04x", channelid.transport_stream_id.get(), channelid.original_network_id.get());
@@ -1645,23 +1674,207 @@ void eDVBResourceManager::DVBChannelStateChanged(iDVBChannel *chan)
 void eDVBResourceManager::releaseCachedChannel()
 {
 	eDebug("[eDVBResourceManager] release cached channel (timer timeout)");
+	releaseWarmChannel();
 	m_cached_channel=0;
+}
+
+bool eDVBResourceManager::isWarmChannelUsable(const eDVBChannelID &channelid, eDVBFrontend &frontend)
+{
+	if (m_warm_sec_config.empty())
+		return true;
+	// NimManager has set the real configuration now, for example with new Unicable data after an update.
+	ePtr<iDVBFrontendParameters> feparm;
+	eDVBFrontendParametersSatellite sat;
+	return m_list && !m_list->getChannelFrontendData(channelid, feparm) && feparm && !feparm->getDVBS(sat)
+		&& static_cast<eDVBSatelliteEquipmentControl*>(&*m_sec)->isWarmConfig(m_warm_sec_config, frontend, sat);
+}
+
+bool eDVBResourceManager::warmTune(const std::string &device, const eDVBChannelID &channelid, const std::string &secConfig)
+{
+	ePtr<iDVBFrontendParameters> feparm;
+	int type = -1;
+	if (!m_active_channels.empty() || !m_list || m_list->getChannelFrontendData(channelid, feparm) || !feparm || feparm->getSystem(type)
+		|| (secConfig.empty() ? type != iDVBFrontend::feCable && type != iDVBFrontend::feTerrestrial : type != iDVBFrontend::feSatellite))
+		return false;
+
+	for (auto &registered : m_frontend)
+	{
+		eDVBFrontend *frontend = registered->m_frontend;
+		if (frontend->getDeviceName() != device)
+			continue;
+		if (registered->m_inuse || !eDVBWarmStart::isIndependent(*frontend))
+			return false;
+
+		eDVBSatelliteEquipmentControl *sec = nullptr;
+		if (type == iDVBFrontend::feSatellite)
+		{
+			eDVBFrontendParametersSatellite sat;
+			sec = static_cast<eDVBSatelliteEquipmentControl*>(&*m_sec);
+			if (feparm->getDVBS(sat) || !sec->loadWarmConfig(secConfig, frontend->getSlotID(), sat.orbital_position))
+			{
+				sec->clear();
+				return false;
+			}
+		}
+		m_warm_sec_config = secConfig;
+
+		// allocateFrontend() needs the configuration from NimManager, the saved device replaces it.
+		ePtr<eDVBAllocatedFrontend> allocated = new eDVBAllocatedFrontend(registered, m_fbcmng);
+		ePtr<eDVBChannel> channel = new eDVBChannel(this, allocated);
+		m_cached_channel = channel;
+		m_warm_channel = channel;
+		if (!channel->setChannel(channelid, feparm) && frontend->startWarmTune())
+		{
+			m_cached_channel_state_changed_conn = CONNECT(channel->m_stateChanged, eDVBResourceManager::DVBChannelStateChanged);
+			m_warm_release_deferred = false;
+			m_releaseWarmChannelTimer->start(3000, true);
+			if (sec)
+				sec->clear();
+			return true;
+		}
+		frontend->stopWarmTune();
+		if (sec)
+			sec->clear();
+		dropWarmChannel();
+		return false;
+	}
+	return false;
+}
+
+void eDVBResourceManager::warmChannelTimeout()
+{
+	if (!m_warm_release_deferred)
+	{
+		// Already overdue when the main loop starts. Give the first service time to take the channel.
+		m_warm_release_deferred = true;
+		m_releaseWarmChannelTimer->start(3000, true);
+		return;
+	}
+	if (!m_warm_channel)
+	{
+		releaseWarmDecoder();
+		return;
+	}
+	eDebug("[eDVBResourceManager] release warm channel, nobody needs it");
+	dropWarmChannel();
+}
+
+void eDVBResourceManager::releaseWarmChannel()
+{
+	m_releaseWarmChannelTimer->stop();
+	releaseWarmDecoder();
+	m_warm_channel = 0;
+}
+
+void eDVBResourceManager::releaseWarmDecoder()
+{
+	if (m_warm_decoder)
+	{
+		eDebug("[eDVBResourceManager] stop warm video");
+		if (eDVBCAHandler *handler = eDVBCAHandler::getInstance())
+			handler->releaseWarmService();
+	}
+	m_warm_decoder = 0;
+	m_warm_demux = 0;
+}
+
+bool eDVBResourceManager::startWarmDecoder(int vpid, int vtype, int pcrpid, int apid, int atype, int achannel)
+{
+	ePtr<iDVBFrontend> fe;
+	if (!m_warm_channel || m_warm_decoder || m_warm_channel->getFrontend(fe) || !fe)
+		return true;
+	if (!static_cast<eDVBFrontend*>(&*fe)->isWarmTuneLocked())
+		return false;
+	if (m_warm_channel->getDemux(m_warm_demux, iDVBChannel::capDecode) || !m_warm_demux || m_warm_demux->getMPEGDecoder(m_warm_decoder, 0) || !m_warm_decoder)
+	{
+		releaseWarmDecoder();
+		return true;
+	}
+	eDebug("[eDVBResourceManager] start warm video");
+	m_warm_decoder->setVideoPID(vpid, vtype);
+	m_warm_decoder->setSyncPCR(pcrpid);
+	if (apid > 0)
+		m_warm_decoder->setAudioPID(apid, atype);
+	m_warm_decoder->play();
+	if (apid > 0)
+		m_warm_decoder->setAudioChannel(achannel);
+	return true;
+}
+
+bool eDVBResourceManager::startWarmAudio(int apid, int atype, int achannel)
+{
+	if (!m_warm_decoder)
+		return true;
+	// Some drivers stall when the audio is added before the picture is running.
+	const pts_t last = m_warm_pts;
+	if (m_warm_decoder->getPTS(1, m_warm_pts))
+		m_warm_pts = 0;
+	if (!last || !m_warm_pts || last == m_warm_pts)
+		return false;
+	eDebug("[eDVBResourceManager] start warm audio");
+	m_warm_decoder->setAudioPID(apid, atype);
+	m_warm_decoder->play();
+	m_warm_decoder->setAudioChannel(achannel);
+	return true;
+}
+
+bool eDVBResourceManager::startWarmDescrambling(const std::string &service, const std::string &capmt)
+{
+	eDVBCAHandler *handler = eDVBCAHandler::getInstance();
+	uint8_t demux, adapter;
+	if (!m_warm_decoder || !m_warm_demux || !handler || m_warm_demux->getCADemuxID(demux) || m_warm_demux->getCAAdapterID(adapter))
+		return true;
+	return handler->startWarmService(eServiceReferenceDVB(service), adapter, demux, capmt);
+}
+
+bool eDVBResourceManager::takeWarmDecoder(iDVBDemux *demux, ePtr<iTSMPEGDecoder> &decoder)
+{
+	if (!m_warm_decoder)
+		return false;
+	const bool usable = m_warm_demux == demux;
+	if (usable)
+	{
+		eDebug("[eDVBResourceManager] warm video taken over");
+		decoder = m_warm_decoder;
+		m_warm_decoder = 0;
+	}
+	releaseWarmDecoder();
+	if (!m_warm_channel)
+		m_releaseWarmChannelTimer->stop();
+	return usable;
+}
+
+void eDVBResourceManager::dropWarmChannel()
+{
+	// Not even in the cache: a channel without a lock would be reused as a tuned one.
+	m_cached_channel_state_changed_conn.disconnect();
+	releaseWarmChannel();
+	m_cached_channel = 0;
+	m_releaseCachedChannelTimer->stop();
 }
 
 RESULT eDVBResourceManager::allocateRawChannel(eUsePtr<iDVBChannel> &channel, int slot_index)
 {
 	ePtr<eDVBAllocatedFrontend> fe;
+	int err = errNoSourceFound;
 
-	if (m_cached_channel)
-	{
-		m_cached_channel_state_changed_conn.disconnect();
-		m_cached_channel=0;
-		m_releaseCachedChannelTimer->stop();
-	}
-
-	int err = allocateFrontendByIndex(fe, slot_index);
+	// NimManager requests other tuners while it starts, keep the warm channel if possible.
+	if (m_warm_channel)
+		err = allocateFrontendByIndex(fe, slot_index);
 	if (err)
-		return err;
+	{
+		releaseWarmChannel();
+		if (m_cached_channel)
+		{
+			m_cached_channel_state_changed_conn.disconnect();
+			m_cached_channel=0;
+			m_releaseCachedChannelTimer->stop();
+		}
+
+		err = allocateFrontendByIndex(fe, slot_index);
+		if (err)
+			return err;
+	}
 
 	channel = new eDVBChannel(this, fe);
 	return 0;
@@ -1947,7 +2160,7 @@ int eDVBResourceManager::canAllocateChannel(const eDVBChannelID &channelid, cons
 		if (m_cached_channel)
 		{
 			eDVBChannel *channel = (eDVBChannel*) &(*m_cached_channel);
-			if (channel->getUseCount() == 1)
+			if (channel->getUseCount() == (m_warm_channel ? 2 : 1)) // a warm channel is free for everybody
 			{
 				ePtr<iDVBFrontend> fe;
 				if (!channel->getFrontend(fe))

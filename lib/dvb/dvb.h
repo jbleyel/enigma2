@@ -207,6 +207,20 @@ private:
 	sigc::connection m_cached_channel_state_changed_conn;
 	ePtr<eTimer> m_releaseCachedChannelTimer;
 	void DVBChannelStateChanged(iDVBChannel*);
+	/* tuned by warmTune(), kept until somebody allocates a channel */
+	eUsePtr<iDVBChannel> m_warm_channel;
+	ePtr<eTimer> m_releaseWarmChannelTimer;
+	bool m_warm_release_deferred = false;
+	std::string m_warm_sec_config; // DVB-S only
+	bool isWarmChannelUsable(const eDVBChannelID &channelid, eDVBFrontend &frontend);
+	void warmChannelTimeout();
+	void releaseWarmChannel();
+	void dropWarmChannel();
+	/* video of the warm channel, started by startWarmDecoder() */
+	ePtr<iDVBDemux> m_warm_demux;
+	ePtr<iTSMPEGDecoder> m_warm_decoder;
+	pts_t m_warm_pts = 0;
+	void releaseWarmDecoder();
 #ifndef SWIG
 public:
 #endif
@@ -234,6 +248,13 @@ public:
 		/* allocate channel... */
 	bool frontendPreferenceAllowsChannelUse(const eDVBChannelID &channelid, eUsePtr<iDVBChannel> channel, bool simulate);
 	RESULT allocateChannel(const eDVBChannelID &channelid, eUsePtr<iDVBChannel> &channel, bool simulate=false);
+	/* tune this frontend before the tuners are configured and the main loop runs, the next allocateChannel takes the channel over */
+	bool warmTune(const std::string &device, const eDVBChannelID &channelid, const std::string &secConfig);
+	/* returns false as long as the frontend has no lock */
+	bool startWarmDecoder(int vpid, int vtype, int pcrpid, int apid, int atype, int achannel);
+	bool startWarmAudio(int apid, int atype, int achannel);
+	bool startWarmDescrambling(const std::string &service, const std::string &capmt);
+	bool takeWarmDecoder(iDVBDemux *demux, ePtr<iTSMPEGDecoder> &decoder);
 	RESULT allocatePVRChannel(const eDVBChannelID &channelid, eUsePtr<iDVBPVRChannel> &channel);
 	/* a running stream channel for this url, so a second user can share its connection */
 	eDVBChannel* findStreamChannel(const std::string& url);
