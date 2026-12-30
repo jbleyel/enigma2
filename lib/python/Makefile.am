@@ -6,7 +6,6 @@ install_PYTHON = \
 	e2reactor.py \
 	BoxBrandingTest.py \
 	GlobalActions.py \
-	GlobalStrings.py \
 	keyids.py \
 	keymapparser.py \
 	Navigation.py \
