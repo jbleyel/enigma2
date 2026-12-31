@@ -28,6 +28,9 @@
 
 namespace
 {
+// Set to true to use the warm start. If false, nothing is prepared and no profile is saved.
+constexpr bool warmStartEnabled = false;
+
 struct Profile
 {
 	std::string device, signature, service;
@@ -302,7 +305,7 @@ bool eDVBWarmStart::load(std::string &device, int &voltage)
 	std::ifstream input(path);
 	// Consume once. A failed startup must not repeatedly replay the same file.
 	::unlink(path.c_str());
-	if (!input || !::access((path + ".disabled").c_str(), F_OK))
+	if (!warmStartEnabled || !input || !::access((path + ".disabled").c_str(), F_OK))
 		return false;
 	std::string magic, currentSignature, trailing;
 	Profile profile;
@@ -390,6 +393,8 @@ void eDVBWarmStart::tuned(eDVBFrontend &frontend, const std::string &service)
 	std::map<std::string, std::string> settings;
 	lastTuned = Profile();
 	ciServices.erase(service);
+	if (!warmStartEnabled)
+		return;
 	if (type == iDVBFrontend::feSatellite)
 	{
 		auto entry = prepared.find(&frontend);
