@@ -1361,6 +1361,7 @@ class InfoBarSeek:
 
 	def __serviceStarted(self):
 		self.fast_winding_hint_message_showed = False
+		self.doPause(False)  # The last service may have ended while winding.
 		self.setSeekState(self.SEEK_STATE_PLAY)
 		self.__seekableStatusChanged()
 
@@ -1474,12 +1475,7 @@ class InfoBarSeek:
 		self.skipToggleShow = True  # Skip 'break' action (toggleShow) after 'make' action (unPauseService).
 
 	def doPause(self, pause):
-		if pause:
-			if not eDVBVolumecontrol.getInstance().isMuted(True):
-				eDVBVolumecontrol.getInstance().volumeMute()
-		else:
-			if eDVBVolumecontrol.getInstance().isMuted(True):
-				eDVBVolumecontrol.getInstance().volumeUnMute()
+		eDVBVolumecontrol.getInstance().setSeekMute(pause)  # This does not change the mute set by the user.
 
 	def doSeek(self, pts):
 		if config.crash.debugSeek.value:
@@ -4852,9 +4848,9 @@ class InfoBarNotifications:
 			else:
 				dlg = self.session.open(n[1], *n[2], **n[3])
 			# Remember that this notification is currently active.
-			d = (n[4], dlg)
-			Notifications.current_notifications.append(d)
-			dlg.onClose.append(boundFunction(self.__notificationClosed, d))
+			notification = (n[4], dlg)
+			Notifications.current_notifications.append(notification)
+			dlg.onClose.append(boundFunction(Notifications.removeCurrentNotification, notification))
 
 	def closeNotificationInstantiateDialog(self):
 		if hasattr(self, "notificationDialog"):
@@ -4865,9 +4861,6 @@ class InfoBarNotifications:
 	def keypressNotification(self, key, flag):
 		if flag:
 			self.closeNotificationInstantiateDialog()
-
-	def __notificationClosed(self, d):
-		Notifications.current_notifications.remove(d)
 
 
 class InfoBarServiceNotifications:

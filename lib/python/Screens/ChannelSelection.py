@@ -1775,7 +1775,7 @@ class ChannelContextMenu(Screen):
 		self["key_blue"] = StaticText()
 		self["key_menu"] = StaticText("MENU")
 		self["actions"] = HelpableActionMap(self, ["SelectCancelActions", "MenuActions", "NumberActions"], {
-			"cancel": (self.keyCancel, _("Cancel and exit the context menu")),
+			"cancel": (self.keyBack, _("Cancel and exit the context menu")),
 			"select": (self.keySelect, _("Select the currently highlighted action")),
 			"menu": (self.keySetup, _("Open the Channel Selection Settings screen")),
 			"0": (self.reloadServices, _("Reload all services from disk")),
@@ -1846,12 +1846,6 @@ class ChannelContextMenu(Screen):
 							appendWhenValid(current, menu, (_("Remove From Parental Protection"), boundFunction(self.removeParentalProtection, csel.getCurrentSelection())))
 						if config.ParentalControl.hideBlacklist.value and not parentalControl.sessionPinCached and config.ParentalControl.storeservicepin.value != "never":
 							appendWhenValid(current, menu, (_("Unhide Parental Control Services"), boundFunction(self.unhideParentalServices)))
-					if BoxInfo.getItem("3DMode"):
-						if eDVBDB.getInstance().getFlag(eServiceReference(current.toString())) & FLAG_IS_DEDICATED_3D:
-							appendWhenValid(current, menu, (_("Unmark As Dedicated 3D Service"), self.removeDedicated3DFlag))
-						else:
-							appendWhenValid(current, menu, (_("Mark As Dedicated 3D Service"), self.addDedicated3DFlag))
-
 					if BoxInfo.getItem("HAVEINITCAM"):
 						if Screens.InfoBar.InfoBar.instance.checkStreamrelay(current):
 							appendWhenValid(current, menu, (_("Play Service Without Stream Relay"), self.toggleStreamrelay))
@@ -1860,27 +1854,8 @@ class ChannelContextMenu(Screen):
 						if config.misc.autocamEnabled.value and Screens.InfoBar.InfoBar.instance.checkCrypt(current):
 							appendWhenValid(current, menu, (_("Define Softcam For This Service"), self.selectCam))
 
-					if eDVBDB.getInstance().getFlag(eServiceReference(current.toString())) & FLAG_HIDE_VBI:
-						appendWhenValid(current, menu, (_("Show VBI Line For This Service"), self.removeHideVBIFlag))
-					else:
-						appendWhenValid(current, menu, (_("Hide VBI Line For This Service"), self.addHideVBIFlag))
-					if eDVBDB.getInstance().getFlag(eServiceReference(current.toString())) & FLAG_CENTER_DVB_SUBS:
-						appendWhenValid(current, menu, (_("Don't Center DVB Subs On This Service"), self.removeCenterDVBSubsFlag))
-					else:
-						appendWhenValid(current, menu, (_("Center DVB Subs On This Service"), self.addCenterDVBSubsFlag))
-
-					if BoxInfo.getItem("AISubs"):
-						if eDVBDB.getInstance().getFlag(eServiceReference(current.toString())) & FLAG_NO_AI_TRANSLATION:
-							appendWhenValid(current, menu, (_("Translate Subs On This Service"), self.removeNoAITranslationFlag))
-						else:
-							appendWhenValid(current, menu, (_("Don't Translate Subs On This Service"), self.addNoAITranslationFlag))
-
+					appendWhenValid(current, menu, (_("Service Options"), self.showServiceOptions))
 					if not csel.isSubservices():
-						# ATSC services use a source ID in data[7] and a separate EIT reader.
-						if current.type == eServiceReference.idDVB and not current_sel_path and not current_sel_flags & eServiceReference.isGroup and not current.getUnsignedData(7):
-							eitDisabled = bool(eDVBDB.getInstance().getFlag(current) & FLAG_DISABLE_BROADCAST_EIT)
-							label = _("Enable Broadcast EIT for This Service") if eitDisabled else _("Disable Broadcast EIT for This Service")
-							appendWhenValid(current, menu, (label, boundFunction(self.setBroadcastEIT, [current], eitDisabled)))
 						if haveBouquets:
 							bouquets = self.csel.getBouquetList()
 							if bouquets is not None and len(bouquets) == 1:  # Only read all bouquets if the sub-bouquets matter.
@@ -2004,6 +1979,8 @@ class ChannelContextMenu(Screen):
 					appendWhenValid(current, menu, (_("End Alternatives Edit"), self.bouquetMarkEnd))
 					appendWhenValid(current, menu, (_("Abort Alternatives Edit"), self.bouquetMarkAbort))
 		menu.append(ChoiceEntryComponent(key="0", text=(_("Reload Services"), self.reloadServices)))
+		self.mainMenu = menu
+		self.mainMenuIndex = None  # Position in the main menu while a submenu is shown.
 		self["menu"] = ChoiceList(menu)
 		self.onLayoutFinish.append(self.layoutFinished)
 
@@ -2023,6 +2000,15 @@ class ChannelContextMenu(Screen):
 
 	def keyCancel(self, dummy=False):
 		self.close(False)
+
+	def keyBack(self):
+		if self.mainMenuIndex is None:
+			self.keyCancel()
+		else:
+			self.setTitle(_("Channel Selection Context Menu"))
+			self["menu"].setList(self.mainMenu)
+			self["menu"].moveToIndex(self.mainMenuIndex)
+			self.mainMenuIndex = None
 
 	def keySelect(self):
 		self["menu"].getCurrent()[0][1]()
@@ -2047,6 +2033,41 @@ class ChannelContextMenu(Screen):
 
 	def keyBottom(self):
 		self["menu"].goBottom()
+
+	def showServiceOptions(self):
+		def appendOption(text, action):
+			menu.append(ChoiceEntryComponent("bullet", (text, action)))
+
+		current = self.csel.getCurrentSelection()
+		flags = eDVBDB.getInstance().getFlag(eServiceReference(current.toString()))
+		menu = []
+		if BoxInfo.getItem("3DMode"):
+			if flags & FLAG_IS_DEDICATED_3D:
+				appendOption(_("Unmark As Dedicated 3D Service"), self.removeDedicated3DFlag)
+			else:
+				appendOption(_("Mark As Dedicated 3D Service"), self.addDedicated3DFlag)
+		if flags & FLAG_HIDE_VBI:
+			appendOption(_("Show VBI Line For This Service"), self.removeHideVBIFlag)
+		else:
+			appendOption(_("Hide VBI Line For This Service"), self.addHideVBIFlag)
+		if flags & FLAG_CENTER_DVB_SUBS:
+			appendOption(_("Don't Center DVB Subs On This Service"), self.removeCenterDVBSubsFlag)
+		else:
+			appendOption(_("Center DVB Subs On This Service"), self.addCenterDVBSubsFlag)
+		if BoxInfo.getItem("AISubs"):
+			if flags & FLAG_NO_AI_TRANSLATION:
+				appendOption(_("Translate Subs On This Service"), self.removeNoAITranslationFlag)
+			else:
+				appendOption(_("Don't Translate Subs On This Service"), self.addNoAITranslationFlag)
+		# ATSC services use a source ID in data[7] and a separate EIT reader.
+		if not self.csel.isSubservices() and current.type == eServiceReference.idDVB and not current.getPath() and not current.flags & eServiceReference.isGroup and not current.getUnsignedData(7):
+			eitDisabled = bool(flags & FLAG_DISABLE_BROADCAST_EIT)
+			label = _("Enable Broadcast EIT for This Service") if eitDisabled else _("Disable Broadcast EIT for This Service")
+			appendOption(label, boundFunction(self.setBroadcastEIT, [current], eitDisabled))
+		self.mainMenuIndex = self["menu"].getSelectionIndex()
+		self.setTitle(_("Service Options"))
+		self["menu"].setList(menu)
+		self["menu"].moveToIndex(0)
 
 	def addDedicated3DFlag(self):
 		eDVBDB.getInstance().addFlag(eServiceReference(self.csel.getCurrentSelection().toString()), FLAG_IS_DEDICATED_3D)

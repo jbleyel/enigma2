@@ -194,6 +194,7 @@ def InitUsageConfig():
 		("normal", _("Just boot")),
 		("standby", _("Goto standby"))
 	])
+	config.usage.warmstart = ConfigYesNo(default=False)
 	config.usage.showdish = ConfigSelection(default="flashing", choices=[
 		("flashing", _("Flashing")),
 		("normal", _("Non-flashing")),
